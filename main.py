@@ -58,6 +58,7 @@ VK_RSHIFT           = 0xA1    # 右Shiftキー
 VK_CONTROL          = 0x11    # Ctrlキー（左右不問の総称コード）
 VK_LCONTROL         = 0xA2    # 左Ctrlキー
 VK_RCONTROL         = 0xA3    # 右Ctrlキー
+VK_MBUTTON          = 0x04    # 中クリック
 VK_MENU             = 0x12    # Altキー（左右不問の総称コード、Win32仕様上はMENUと定義）
 VK_LMENU            = 0xA4    # 左Altキー
 VK_RMENU            = 0xA5    # 右Altキー
@@ -190,19 +191,14 @@ def mouse_hook_proc(nCode, wParam, lParam):
     if mouse.flags & LLMHF_INJECTED:
         return ctypes.windll.user32.CallNextHookEx(None, nCode, wParam, lParam)
 
-    action, suppress = mouse_gestures.handle(wParam)
+    middle_pressed = is_physically_down(VK_MBUTTON)
+    action, suppress = mouse_gestures.handle(wParam, middle_pressed)
     if action == "switch_left":
-        send_keys(
-            (VK_LCONTROL, False), (VK_LWIN, False), (VK_LEFT, False),
-            (VK_LEFT, True), (VK_LWIN, True), (VK_LCONTROL, True),
-        )
-        key_logger.info("mouse gesture: 中クリック+左クリック -> Ctrl+Win+Left")
+        virtual_desktop.switch_left()
+        key_logger.info("mouse gesture: 中クリック+左クリック -> 仮想デスクトップを左へ切り替え")
     elif action == "switch_right":
-        send_keys(
-            (VK_LCONTROL, False), (VK_LWIN, False), (VK_RIGHT, False),
-            (VK_RIGHT, True), (VK_LWIN, True), (VK_LCONTROL, True),
-        )
-        key_logger.info("mouse gesture: 中クリック+右クリック -> Ctrl+Win+Right")
+        virtual_desktop.switch_right()
+        key_logger.info("mouse gesture: 中クリック+右クリック -> 仮想デスクトップを右へ切り替え")
 
     if suppress:
         return 1
