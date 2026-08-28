@@ -23,9 +23,11 @@ import window_resize   # ウィンドウサイズ変更モジュール
 import calc_overlay    # Alt+Space の電卓オーバーレイモジュール
 import virtual_desktop  # 仮想デスクトップ切り替え・ウィンドウ移動モジュール
 import key_logger      # ログユーティリティ（key_logger.py の ENABLE_LOG で ON/OFF）
+from mouse_gestures import MouseGestureState
 
 # ── フック識別子（Hook IDs） ──────────────────────────────────
 WH_KEYBOARD_LL      = 13      # グローバル低レベルキーボードフック（Low-Level Keyboard Hook）
+WH_MOUSE_LL         = 14      # グローバル低レベルマウスフック（Low-Level Mouse Hook）
 
 # ── ウィンドウメッセージ（Window Messages） ───────────────────
 WM_KEYDOWN          = 0x0100  # 非システムキー（Altを伴わない）の押下
@@ -56,6 +58,7 @@ VK_RSHIFT           = 0xA1    # 右Shiftキー
 VK_CONTROL          = 0x11    # Ctrlキー（左右不問の総称コード）
 VK_LCONTROL         = 0xA2    # 左Ctrlキー
 VK_RCONTROL         = 0xA3    # 右Ctrlキー
+VK_MBUTTON          = 0x04    # 中クリック
 VK_MENU             = 0x12    # Altキー（左右不問の総称コード、Win32仕様上はMENUと定義）
 VK_LMENU            = 0xA4    # 左Altキー
 VK_RMENU            = 0xA5    # 右Altキー
@@ -75,6 +78,7 @@ VK_COPILOT          = 0x86    # Copilotキー（vkCode実測値）
 VK_SPACE            = 0x20    # スペースキー
 
 LLKHF_INJECTED = 0x10  # 自分が送ったキーを再帰フックしないためのフラグ
+LLMHF_INJECTED = 0x01  # インジェクトされたマウス入力を再処理しないためのフラグ
 
 # ── 構造体 ─────────────────────────────────────────────────
 class KBDLLHOOKSTRUCT(ctypes.Structure):
@@ -84,6 +88,16 @@ class KBDLLHOOKSTRUCT(ctypes.Structure):
         ("flags",       wt.DWORD),
         ("time",        wt.DWORD),
         ("dwExtraInfo", ctypes.c_uint64),
+    ]
+
+
+class MSLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("pt",          wt.POINT),
+        ("mouseData",   wt.DWORD),
+        ("flags",       wt.DWORD),
+        ("time",        wt.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
     ]
 
 # ── SendInput ヘルパー ─────────────────────────────────────
@@ -137,6 +151,7 @@ hooked_vk      = None
 copilot_down   = False  # Copilotキーが現在押されているか
 suppress_win   = False  # Copilot起因のWin UPを握りつぶすか
 suppress_shift = False  # Copilot起因のShift UPを握りつぶすか
+mouse_gestures = MouseGestureState()
 
 paused = False  # タスクトレイメニューからの一時停止フラグ（Trueの間は全キーをそのまま素通しする）
 
@@ -159,10 +174,35 @@ def reset_modifier_states():
     if not win_pressed:
         hooked_vk = None
     copilot_down = suppress_win = suppress_shift = False
+    mouse_gestures.reset()
 
 
 # ── フックコールバック ──────────────────────────────────────
 LowLevelKeyboardProc = CFUNCTYPE(c_int, c_int, wt.WPARAM, POINTER(KBDLLHOOKSTRUCT))
+LowLevelMouseProc = CFUNCTYPE(c_int, c_int, wt.WPARAM, POINTER(MSLLHOOKSTRUCT))
+
+
+def mouse_hook_proc(nCode, wParam, lParam):
+    """中クリック＋左右クリックを仮想デスクトップ切替ショートカットへ変換する。"""
+    if nCode < 0 or paused:
+        return ctypes.windll.user32.CallNextHookEx(None, nCode, wParam, lParam)
+
+    mouse = lParam.contents
+    if mouse.flags & LLMHF_INJECTED:
+        return ctypes.windll.user32.CallNextHookEx(None, nCode, wParam, lParam)
+
+    middle_pressed = is_physically_down(VK_MBUTTON)
+    action, suppress = mouse_gestures.handle(wParam, middle_pressed)
+    if action == "switch_left":
+        virtual_desktop.switch_left()
+        key_logger.info("mouse gesture: 中クリック+左クリック -> 仮想デスクトップを左へ切り替え")
+    elif action == "switch_right":
+        virtual_desktop.switch_right()
+        key_logger.info("mouse gesture: 中クリック+右クリック -> 仮想デスクトップを右へ切り替え")
+
+    if suppress:
+        return 1
+    return ctypes.windll.user32.CallNextHookEx(None, nCode, wParam, lParam)
 
 def hook_proc(nCode, wParam, lParam):
     global win_pressed, shift_pressed, alt_pressed, ctrl_pressed, hooked_vk
@@ -500,6 +540,7 @@ def _on_toggle_pause(icon, item):
     """タスクトレイメニューの「一時停止/再開」クリック時に呼ばれる。"""
     global paused
     paused = not paused
+    mouse_gestures.reset()
     if not paused:
         # 再開時は物理的なキー状態を再取得してズレを防ぐ
         reset_modifier_states()
@@ -598,14 +639,26 @@ def main():
     _main_thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
 
     callback = LowLevelKeyboardProc(hook_proc)
-    hook = ctypes.windll.user32.SetWindowsHookExW(
+    keyboard_hook = ctypes.windll.user32.SetWindowsHookExW(
         WH_KEYBOARD_LL,
         callback,
         None,
         0
     )
-    if not hook:
-        print("[ERROR] フックの設置に失敗しました。")
+    if not keyboard_hook:
+        print("[ERROR] キーボードフックの設置に失敗しました。")
+        sys.exit(1)
+
+    mouse_callback = LowLevelMouseProc(mouse_hook_proc)
+    mouse_hook = ctypes.windll.user32.SetWindowsHookExW(
+        WH_MOUSE_LL,
+        mouse_callback,
+        None,
+        0
+    )
+    if not mouse_hook:
+        ctypes.windll.user32.UnhookWindowsHookEx(keyboard_hook)
+        print("[ERROR] マウスフックの設置に失敗しました。")
         sys.exit(1)
 
     # スリープ復帰・ロック解除通知用ウィンドウを生成
@@ -650,7 +703,8 @@ def main():
             tray_icon.stop()
         except Exception:
             pass
-        ctypes.windll.user32.UnhookWindowsHookEx(hook)
+        ctypes.windll.user32.UnhookWindowsHookEx(mouse_hook)
+        ctypes.windll.user32.UnhookWindowsHookEx(keyboard_hook)
         print("終了しました。")
 
 
