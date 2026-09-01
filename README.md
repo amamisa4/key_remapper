@@ -14,7 +14,8 @@ key_remapper/
 ├── window_resize.py    # ウィンドウリサイズモジュール
 ├── calc_overlay.py     # 電卓オーバーレイモジュール
 ├── logs/               # 詳細な実行ログ
-└── start_remap.bat     # バックグラウンド起動用
+├── start_remap.ps1     # Python検出・依存確認・管理者起動
+└── start_remap.bat     # ダブルクリック起動用
 ```
 
 ---
@@ -58,11 +59,44 @@ key_remapper/
 - Python 3.x（`pythonw.exe` が同梱されていること）
 - 管理者権限（低レベルフックの設置に必要）
 
-仮想デスクトップ操作（`virtual_desktop.py`）には `pyvda` / `pywin32` が必要。`pip install -r requirements.txt` でまとめて導入できる。
+`pystray`、`pillow`、`pyvda`、`pywin32` が必要。別のPython環境へ誤ってインストールしないよう、次の「初回セットアップ」に従って導入する。
 
 ---
 
 ## 起動方法
+
+### 初回セットアップ（必須）
+
+`start_remap.bat` が選ぶPython環境と同じ環境へ、`requirements.txt` の依存ライブラリをインストールする。
+
+1. PowerShellを開き、このフォルダへ移動する。
+2. `pyw` または `py -3` が使える場合（検出優先順位の1または2）は、次を実行する。
+
+```powershell
+py -3 -m pip install -r .\requirements.txt
+```
+
+3. `py` がなく、PATH上の `pythonw.exe` が選ばれる場合（検出優先順位の3）は、まず使用される場所を確認する。
+
+```powershell
+where.exe pythonw.exe
+```
+
+表示された最初の `pythonw.exe` と同じフォルダにある `python.exe` を指定してインストールする。たとえば、表示結果が `C:\Python314\pythonw.exe` なら次のとおり。
+
+```powershell
+& "C:\Python314\python.exe" -m pip install -r .\requirements.txt
+```
+
+インストール後、同じPythonで4ライブラリを読み込めることを確認できる。
+
+```powershell
+py -3 -c "import pystray, PIL, pyvda, win32api; print('OK')"
+```
+
+PATH上のPythonを使う場合は、この確認コマンドでも `py -3` の代わりに対象の `python.exe` のフルパスを指定する。`pillow` のimport名は `PIL`、`pywin32` の確認に使うimport名は `win32api` である。
+
+依存ライブラリが選択先に入っていない場合、`start_remap.bat` はエラーを表示し、`logs/start_remap.log` に詳細を記録して終了する。
 
 ### 通常起動（コンソールあり・デバッグ用）
 
@@ -86,9 +120,11 @@ UACのプロンプトが表示されるので「はい」を選択する。
 2. `py -3` でデフォルトのPythonの場所を特定し、同フォルダの `pythonw.exe`
 3. `PATH` 上に見つかった最初の `pythonw.exe`（フォールバック。複数環境がある場合は意図しないものが選ばれる可能性あり）
 
-いずれも見つからない場合はエラーメッセージを表示して終了する。
+いずれも見つからない場合は、ダブルクリックで見落とさないようエラーメッセージを表示して一時停止する。
 
 `pythonw.exe` はコンソールウィンドウを生成しないPython実行ファイルで、`python.exe` と同じフォルダに同梱されている。
+
+検出結果や依存確認、UACのキャンセルを含む起動失敗の詳細は `logs/start_remap.log` に追記される。アプリ本体の既存ログ `logs/key_remapper.log` とは分離されている。
 
 ---
 
