@@ -1,5 +1,7 @@
 # key_remapper
 
+exe化とターミナルを表示しない自動起動への移行計画は [EXE_REFACTORING_PLAN.md](EXE_REFACTORING_PLAN.md) を参照。現時点では計画のみで、起動方法は従来のまま。
+
 Windowsのキーボードショートカットをリマップするスクリプト。  
 低レベルキーボードフック（`WH_KEYBOARD_LL`）を使用し、OSレベルで入力を横取りする。
 
