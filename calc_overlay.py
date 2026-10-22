@@ -232,6 +232,11 @@ def _set_text(new_text, caret=None):
 
 
 def _insert_char(ch):
+    if ch in ("+", "-", "*", "/") and _result is not None:
+        number = _normalize_clipboard_number(_result)
+        if number is not None:
+            _set_text(number)
+            key_logger.info("電卓: 計算結果を使って次の数式を開始しました")
     _insert_text(ch)
 
 

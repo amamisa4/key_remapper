@@ -79,6 +79,42 @@ class ExpressionEditingTests(unittest.TestCase):
         calc._evaluate_current()
         self.assertEqual("1+2 = 3", calc._display_text())
 
+    def test_operator_starts_next_calculation_from_result(self):
+        for operator, expected in (("+", "5"), ("-", "1"), ("*", "6"), ("/", "1.5")):
+            with self.subTest(operator=operator):
+                calc._set_text("1+2", caret=0)
+                calc._frame_wnd_proc(None, calc.WM_CHAR, ord("="), 0)
+                calc._frame_wnd_proc(None, calc.WM_CHAR, ord(operator), 0)
+                self.assertEqual("3" + operator, calc._display_text())
+                self.assertEqual(2, calc._caret)
+                self.assertIsNone(calc._result)
+                calc._insert_char("2")
+                calc._evaluate_current()
+                self.assertEqual(expected, calc._result)
+
+    def test_negative_and_scientific_results_can_be_reused(self):
+        for expression, expected in (("1-3", "-2*"), ("1/10000000", "0.0000001*")):
+            with self.subTest(expression=expression):
+                calc._set_text(expression)
+                calc._evaluate_current()
+                calc._insert_char("*")
+                self.assertEqual(expected, calc._display_text())
+                calc._insert_char("2")
+                calc._evaluate_current()
+                self.assertNotEqual("エラー", calc._result)
+
+    def test_error_is_not_reused_as_a_number(self):
+        calc._set_text("1/0")
+        calc._evaluate_current()
+        calc._insert_char("+")
+        self.assertEqual("1/0+", calc._display_text())
+
+    def test_operator_after_result_cleared_edits_original_expression(self):
+        calc._evaluate_current()
+        calc._backspace()
+        calc._insert_char("+")
+        self.assertEqual("1+2+", calc._display_text())
+
 
 if __name__ == "__main__":
     unittest.main()
