@@ -12,7 +12,7 @@ class NormalizeClipboardNumberTests(unittest.TestCase):
         self.assertEqual("-1234567.8", calc_overlay._normalize_clipboard_number("-1,234,567.8"))
 
     def test_accepts_exponent_notation(self):
-        self.assertEqual("1.2e-3", calc_overlay._normalize_clipboard_number("1.2e-3"))
+        self.assertEqual("0.0012", calc_overlay._normalize_clipboard_number("1.2e-3"))
 
     def test_rejects_non_numeric_text(self):
         self.assertIsNone(calc_overlay._normalize_clipboard_number("12 + 3"))
@@ -39,7 +39,8 @@ class PasteClipboardNumberTests(unittest.TestCase):
         self.assertEqual(5, calc_overlay._caret)
 
     def test_inserts_before_equals_after_calculation(self):
-        calc_overlay._text = "10+5 = 15"
+        calc_overlay._text = "10+5"
+        calc_overlay._result = "15"
         calc_overlay._caret = len(calc_overlay._text)
 
         with mock.patch.object(calc_overlay, "_read_clipboard_text", return_value="25"):
@@ -49,13 +50,14 @@ class PasteClipboardNumberTests(unittest.TestCase):
         self.assertEqual(len(calc_overlay._text), calc_overlay._caret)
 
     def test_ignores_non_numeric_clipboard_without_changing_expression(self):
-        calc_overlay._text = "10+5 = 15"
+        calc_overlay._text = "10+5"
+        calc_overlay._result = "15"
         calc_overlay._caret = len(calc_overlay._text)
 
         with mock.patch.object(calc_overlay, "_read_clipboard_text", return_value="hello"):
             calc_overlay._paste_clipboard_number(None)
 
-        self.assertEqual("10+5 = 15", calc_overlay._text)
+        self.assertEqual("10+5 = 15", calc_overlay._display_text())
         self.assertEqual(len(calc_overlay._text), calc_overlay._caret)
 
 
@@ -70,7 +72,8 @@ class CopyDisplayedResultTests(unittest.TestCase):
         self.assertIsNone(calc_overlay._get_displayed_result("10/0 = エラー"))
 
     def test_copies_result_text(self):
-        calc_overlay._text = "10/4 = 2.5"
+        calc_overlay._text = "10/4"
+        calc_overlay._result = "2.5"
 
         with (
             mock.patch.object(calc_overlay, "_write_clipboard_text", return_value=True) as write,
@@ -83,6 +86,7 @@ class CopyDisplayedResultTests(unittest.TestCase):
 
     def test_does_not_overwrite_clipboard_without_result(self):
         calc_overlay._text = "10/4"
+        calc_overlay._result = None
 
         with mock.patch.object(calc_overlay, "_write_clipboard_text") as write:
             calc_overlay._copy_displayed_result(None)
@@ -90,7 +94,8 @@ class CopyDisplayedResultTests(unittest.TestCase):
         write.assert_not_called()
 
     def test_does_not_show_status_when_clipboard_write_fails(self):
-        calc_overlay._text = "10/4 = 2.5"
+        calc_overlay._text = "10/4"
+        calc_overlay._result = "2.5"
 
         with (
             mock.patch.object(calc_overlay, "_write_clipboard_text", return_value=False),

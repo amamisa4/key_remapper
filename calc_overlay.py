@@ -7,7 +7,7 @@ WindowsのEDITコントロールは可視スタイルのテーマ描画がWM_CTL
 テキスト・キャレットは自前でWM_PAINTに描画し、文字入力・カーソル移動・
 削除もWM_CHAR/WM_KEYDOWNを自前でハンドリングする。
 
-Enterまたは"="キーで入力された式を評価し、「式 = 結果」の形で表示する。
+Enterキーで入力された式を評価し、「式 = 結果」の形で表示する。
 Ctrl+Cでは表示中の結果をコピーし、Ctrl+Vではクリップボードの数値を式側へ貼り付ける。
 Escキーで閉じる。
 
@@ -147,8 +147,6 @@ class PAINTSTRUCT(ctypes.Structure):
 _ALLOWED_BINOPS = {
     ast.Add: operator.add, ast.Sub: operator.sub,
     ast.Mult: operator.mul, ast.Div: operator.truediv,
-    ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
-    ast.Pow: operator.pow,
 }
 _ALLOWED_UNARYOPS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 
@@ -177,7 +175,8 @@ _status_font = None
 _bg_brush   = None
 _accent_pen = None
 
-_text  = ""   # 現在の入力文字列（自前管理、EDITコントロールは使わない）
+_result = None  # 表示専用の計算結果
+_text  = ""   # 編集可能な式だけを保持する
 _caret = 0    # キャレット位置（文字インデックス）
 _status_text = ""  # コピー成功時などの一時ステータス
 
@@ -225,24 +224,34 @@ def _rgb(c):
 
 # ── テキスト編集（自前実装） ───────────────────────────────
 def _set_text(new_text, caret=None):
-    global _text, _caret
+    global _text, _caret, _result
+    _result = None
     _text = new_text
     _caret = len(new_text) if caret is None else max(0, min(caret, len(new_text)))
     _redraw()
 
 
 def _insert_char(ch):
-    global _text, _caret
-    _text = _text[:_caret] + ch + _text[_caret:]
-    _caret += 1
-    _redraw()
+    _insert_text(ch)
+
+
+def _display_text():
+    return _text if _result is None else f"{_text} = {_result}"
 
 
 def _insert_text(text):
     """キャレット位置へ文字列をまとめて挿入する。"""
-    global _text, _caret
-    _text = _text[:_caret] + text + _text[_caret:]
+    global _text, _caret, _result
+    if not text or any(ch not in "0123456789+-*/.()" for ch in text):
+        return
+    candidate = _text[:_caret] + text + _text[_caret:]
+    if "**" in candidate or "//" in candidate:
+        return
+    _text = candidate
     _caret += len(text)
+    _result = None
+    if _frame_hwnd:
+        _clear_copy_status(_frame_hwnd)
     _redraw()
 
 
@@ -257,7 +266,8 @@ def _normalize_clipboard_number(clipboard_text):
     candidate = clipboard_text.strip()
     if not candidate or not _NUMBER_PATTERN.fullmatch(candidate):
         return None
-    return candidate.replace(",", "")
+    from decimal import Decimal
+    return format(Decimal(candidate.replace(",", "")), "f")
 
 
 def _read_clipboard_text(hwnd):
@@ -339,7 +349,7 @@ def _write_clipboard_text(hwnd, text):
 
 def _copy_displayed_result(hwnd):
     """計算済みなら結果部分だけをクリップボードへコピーする。"""
-    result = _get_displayed_result(_text)
+    result = _get_displayed_result(_display_text())
     if result is None:
         key_logger.info("電卓: コピー可能な計算結果がありません")
         return
@@ -376,27 +386,23 @@ def _paste_clipboard_number(hwnd):
         key_logger.info("電卓: 数値ではないクリップボード内容を無視しました")
         return
 
-    # 計算済みなら結果部分を編集対象から外し、キャレットを必ず式内へ戻す。
-    if " = " in _text:
-        expression = _text.split(" = ", 1)[0]
-        _text = expression
-        _caret = min(_caret, len(expression))
-
     _insert_text(number)
     key_logger.info(f"電卓: クリップボードの数値を式へ貼り付けました (文字数={len(number)})")
 
 
 def _backspace():
-    global _text, _caret
+    global _text, _caret, _result
     if _caret > 0:
+        _result = None
         _text = _text[:_caret - 1] + _text[_caret:]
         _caret -= 1
         _redraw()
 
 
 def _delete_forward():
-    global _text
+    global _text, _result
     if _caret < len(_text):
+        _result = None
         _text = _text[:_caret] + _text[_caret + 1:]
         _redraw()
 
@@ -409,25 +415,28 @@ def _move_caret_to(pos):
 
 def _evaluate_current():
     """入力された式を評価し、「式 = 結果」の形でテキストを置き換える（式は消さない）。"""
+    global _result
     text = _text.strip()
     if not text:
         return
 
-    # 既に "式 = 結果" の形になっていれば、式の部分だけを再評価する（Enter連打対策）
-    expr = text.split(" = ")[0].strip()
+    # 結果は別に保持し、常に編集可能な式だけを評価する。
+    expr = text
     if not expr:
         return
 
     try:
         result = safe_eval(expr)
     except Exception:
-        new_text = f"{expr} = エラー"
+        _result = "エラー"
+        key_logger.info("電卓: 式の計算に失敗しました")
     else:
         if isinstance(result, float) and result.is_integer():
             result = int(result)
-        new_text = f"{expr} = {result}"
+        _result = str(result)
+        key_logger.info("電卓: 式を計算しました")
 
-    _set_text(new_text)  # キャレットは末尾（式は消さない）
+    _redraw()  # キャレットは式内に保持する
 
 
 def _redraw():
@@ -471,7 +480,7 @@ def _paint_frame(hwnd):
     status_space = COPY_STATUS_WIDTH if _status_text else 0
     text_rc = wt.RECT(PADDING, 0, rc.right - PADDING - status_space, rc.bottom)
     DT_LEFT, DT_RIGHT, DT_VCENTER, DT_SINGLELINE = 0x0, 0x2, 0x4, 0x20
-    user32.DrawTextW(hdc, _text, -1, ctypes.byref(text_rc), DT_LEFT | DT_VCENTER | DT_SINGLELINE)
+    user32.DrawTextW(hdc, _display_text(), -1, ctypes.byref(text_rc), DT_LEFT | DT_VCENTER | DT_SINGLELINE)
     gdi32.SelectObject(hdc, old_font)
 
     if _status_text:
@@ -547,8 +556,7 @@ def _frame_wnd_proc(hwnd, msg, wparam, lparam):
         if ch in (0x0D, 0x1B):  # Enter/Esc（WM_KEYDOWN側で処理済み、ビープ音だけ防ぐ）
             return 0
         if ch == ord("="):
-            # "=" 自体は式の一部として入力させず、即座に評価をトリガーする
-            _evaluate_current()
+            # 計算操作はEnterだけに限定する。
             return 0
         if ch == 0x08:  # Backspace
             _backspace()
