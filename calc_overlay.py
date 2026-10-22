@@ -7,7 +7,7 @@ WindowsのEDITコントロールは可視スタイルのテーマ描画がWM_CTL
 テキスト・キャレットは自前でWM_PAINTに描画し、文字入力・カーソル移動・
 削除もWM_CHAR/WM_KEYDOWNを自前でハンドリングする。
 
-Enterキーで入力された式を評価し、「式 = 結果」の形で表示する。
+Enterまたは=キーで入力された式を評価し、「式 = 結果」の形で表示する。
 Ctrl+Cでは表示中の結果をコピーし、Ctrl+Vではクリップボードの数値を式側へ貼り付ける。
 Escキーで閉じる。
 
@@ -392,6 +392,11 @@ def _paste_clipboard_number(hwnd):
 
 def _backspace():
     global _text, _caret, _result
+    if _result is not None:
+        _result = None
+        key_logger.info("電卓: 数式を保持して計算結果を消去しました")
+        _redraw()
+        return
     if _caret > 0:
         _result = None
         _text = _text[:_caret - 1] + _text[_caret:]
@@ -556,7 +561,7 @@ def _frame_wnd_proc(hwnd, msg, wparam, lparam):
         if ch in (0x0D, 0x1B):  # Enter/Esc（WM_KEYDOWN側で処理済み、ビープ音だけ防ぐ）
             return 0
         if ch == ord("="):
-            # 計算操作はEnterだけに限定する。
+            _evaluate_current()
             return 0
         if ch == 0x08:  # Backspace
             _backspace()

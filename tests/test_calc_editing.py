@@ -21,26 +21,46 @@ class ExpressionEditingTests(unittest.TestCase):
         self.assertEqual("1+24", calc._display_text())
         self.assertIsNone(calc._result)
 
-    def test_invalid_characters_and_equals_do_nothing(self):
+    def test_invalid_characters_do_nothing(self):
         calc._evaluate_current()
-        for char in "abc=_%\uff11":
+        for char in "abc_%\uff11":
             calc._frame_wnd_proc(None, calc.WM_CHAR, ord(char), 0)
         self.assertEqual("1+2 = 3", calc._display_text())
 
-    def test_equals_does_not_calculate(self):
+    def test_equals_calculates_like_enter(self):
         calc._frame_wnd_proc(None, calc.WM_CHAR, ord("="), 0)
-        self.assertIsNone(calc._result)
+        self.assertEqual("1+2 = 3", calc._display_text())
         calc._frame_wnd_proc(None, calc.WM_KEYDOWN, calc.VK_RETURN, 0)
         self.assertEqual("3", calc._result)
 
     def test_deletion_only_edits_expression_and_invalidates_result(self):
         calc._evaluate_current()
         calc._backspace()
+        self.assertEqual("1+2", calc._display_text())
+        self.assertEqual(3, calc._caret)
+        calc._backspace()
         self.assertEqual("1+", calc._display_text())
         calc._set_text("12+3", caret=0)
         calc._evaluate_current()
         calc._delete_forward()
         self.assertEqual("2+3", calc._display_text())
+
+    def test_backspace_preserves_expression_and_caret_at_every_position(self):
+        for caret in range(4):
+            with self.subTest(caret=caret):
+                calc._set_text("1+1", caret=caret)
+                calc._frame_wnd_proc(None, calc.WM_KEYDOWN, calc.VK_RETURN, 0)
+                calc._frame_wnd_proc(None, calc.WM_CHAR, 0x08, 0)
+                self.assertEqual("1+1", calc._display_text())
+                self.assertEqual(caret, calc._caret)
+                self.assertIsNone(calc._result)
+
+    def test_backspace_clears_error_without_editing_expression(self):
+        calc._set_text("1/0")
+        calc._evaluate_current()
+        calc._backspace()
+        self.assertEqual("1/0", calc._display_text())
+        self.assertEqual(3, calc._caret)
 
     def test_four_operations_parentheses_and_decimal(self):
         self.assertEqual(3.5, calc.safe_eval("(2+5)*3/6-0"))
