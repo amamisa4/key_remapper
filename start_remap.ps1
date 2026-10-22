@@ -1,14 +1,11 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [switch]$DryRun,
-    [switch]$SkipPyw,
-    [switch]$SkipPyLauncher
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
 $projectDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
 $mainScript = Join-Path $projectDirectory "main.py"
-$requirementsFile = Join-Path $projectDirectory "requirements.txt"
 $logDirectory = Join-Path $projectDirectory "logs"
 $logFile = Join-Path $logDirectory "start_remap.log"
 
@@ -30,107 +27,18 @@ function Write-LauncherLog {
     }
 }
 
-function Find-Application {
-    param(
-        [Parameter(Mandatory)]
-        [string]$Name
-    )
-
-    $command = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($null -eq $command) {
-        return $null
-    }
-    return $command.Source
-}
-
-function Resolve-PythonFromLauncher {
-    param(
-        [Parameter(Mandatory)]
-        [string]$LauncherPath
-    )
-
-    try {
-        $previousErrorActionPreference = $ErrorActionPreference
-        $ErrorActionPreference = "Continue"
-        try {
-            $output = & $LauncherPath -3 -c "import sys; print(sys.executable)" 2>&1
-            $exitCode = $LASTEXITCODE
-        }
-        finally {
-            $ErrorActionPreference = $previousErrorActionPreference
-        }
-        if ($exitCode -ne 0) {
-            Write-LauncherLog "py -3 failed with exit code $exitCode. Output: $($output -join ' ')"
-            return $null
-        }
-        $pythonPath = [string]($output | Select-Object -Last 1)
-        if ([string]::IsNullOrWhiteSpace($pythonPath)) {
-            return $null
-        }
-        return [System.IO.Path]::GetFullPath($pythonPath.Trim())
-    }
-    catch {
-        Write-LauncherLog "py -3 failed: $($_.Exception.ToString())"
-        return $null
-    }
-}
-
 function Select-PythonRuntime {
-    if (-not $SkipPyw) {
-        $pywPath = Find-Application "pyw.exe"
-        if ($null -ne $pywPath) {
-            $launcherDirectory = Split-Path -Parent $pywPath
-            $pairedPy = Join-Path $launcherDirectory "py.exe"
-            $consolePath = $null
-            if (Test-Path -LiteralPath $pairedPy -PathType Leaf) {
-                $consolePath = Resolve-PythonFromLauncher $pairedPy
-            }
-            if ($null -ne $consolePath) {
-                return [pscustomobject]@{
-                    LaunchPath = $pywPath
-                    LaunchArguments = @("-3")
-                    ConsolePath = $consolePath
-                    Source = "pyw"
-                }
-            }
-            Write-LauncherLog "pyw was found at '$pywPath', but it could not resolve a Python 3 runtime."
-        }
-    }
-
-    if (-not $SkipPyLauncher) {
-        $pyPath = Find-Application "py.exe"
-        if ($null -ne $pyPath) {
-            $pythonPath = Resolve-PythonFromLauncher $pyPath
-            if ($null -ne $pythonPath) {
-                $pythonwPath = Join-Path (Split-Path -Parent $pythonPath) "pythonw.exe"
-                if (Test-Path -LiteralPath $pythonwPath -PathType Leaf) {
-                    return [pscustomobject]@{
-                        LaunchPath = $pythonwPath
-                        LaunchArguments = @()
-                        ConsolePath = $pythonPath
-                        Source = "py -3"
-                    }
-                }
-                Write-LauncherLog "py -3 resolved '$pythonPath', but '$pythonwPath' does not exist."
-            }
-        }
-    }
-
-    $pathPythonw = Find-Application "pythonw.exe"
-    if ($null -ne $pathPythonw) {
-        $pairedPython = Join-Path (Split-Path -Parent $pathPythonw) "python.exe"
-        if (-not (Test-Path -LiteralPath $pairedPython -PathType Leaf)) {
-            $pairedPython = $null
-        }
+    $pythonPath = Join-Path $projectDirectory ".venv\Scripts\python.exe"
+    $pythonwPath = Join-Path $projectDirectory ".venv\Scripts\pythonw.exe"
+    if ((Test-Path -LiteralPath $pythonPath -PathType Leaf) -and
+        (Test-Path -LiteralPath $pythonwPath -PathType Leaf)) {
         return [pscustomobject]@{
-            LaunchPath = $pathPythonw
+            LaunchPath = $pythonwPath
             LaunchArguments = @()
-            ConsolePath = $pairedPython
-            Source = "PATH pythonw"
+            ConsolePath = $pythonPath
+            Source = "project .venv"
         }
     }
-
     return $null
 }
 
@@ -179,7 +87,7 @@ if (-not (Test-Path -LiteralPath $mainScript -PathType Leaf)) {
 
 $runtime = Select-PythonRuntime
 if ($null -eq $runtime) {
-    $message = "Python could not be found. Install Python 3 with pythonw.exe, then run this file again."
+    $message = "Project Python environment was not found. Run uv sync --locked in the project directory, then try again."
     Write-LauncherLog $message
     Write-Host $message -ForegroundColor Red
     Write-Host "See README.md for setup instructions."
@@ -197,7 +105,7 @@ if ($DryRun) {
 if (-not (Test-RequiredPackages $runtime)) {
     $message = "Required Python packages are missing from the selected Python environment."
     Write-Host $message -ForegroundColor Red
-    Write-Host "Install requirements.txt into that environment as described in README.md."
+    Write-Host "Run uv sync --locked in the project directory as described in README.md."
     Write-LauncherLog $message
     exit 1
 }

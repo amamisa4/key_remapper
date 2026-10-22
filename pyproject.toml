@@ -1,0 +1,11 @@
+[project]
+name = "key-remapper"
+version = "0.1.0"
+description = "Windows keyboard and mouse shortcut remapper"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "pillow>=13.0.0",
+    "pystray>=0.19.5",
+    "pyvda>=0.6.0",
+    "pywin32>=312",
+]

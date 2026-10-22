@@ -3,3 +3,5 @@ __pycache__/
 key_remapper.log
 logs/*.log
 main.pid
+
+.venv/

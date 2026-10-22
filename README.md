@@ -1,6 +1,6 @@
 # key_remapper
 
-exe化とターミナルを表示しない自動起動への移行計画は [EXE_REFACTORING_PLAN.md](EXE_REFACTORING_PLAN.md) を参照。現時点では計画のみで、起動方法は従来のまま。
+Python 3.13 と uv で環境を管理し、exe 化せずプロジェクト専用の `.venv` で実行する。
 
 Windowsのキーボードショートカットをリマップするスクリプト。  
 低レベルキーボードフック（`WH_KEYBOARD_LL`）を使用し、OSレベルで入力を横取りする。
@@ -62,7 +62,7 @@ key_remapper/
 ## 動作要件
 
 - Windows 10 / 11
-- Python 3.x（`pythonw.exe` が同梱されていること）
+- Python 3.13（`pythonw.exe` が同梱されていること）
 - 管理者権限（低レベルフックの設置に必要）
 
 `pystray`、`pillow`、`pyvda`、`pywin32` が必要。別のPython環境へ誤ってインストールしないよう、次の「初回セットアップ」に従って導入する。
@@ -71,45 +71,34 @@ key_remapper/
 
 ## 起動方法
 
-### 初回セットアップ（必須）
+### uv setup
 
-`start_remap.bat` が選ぶPython環境と同じ環境へ、`requirements.txt` の依存ライブラリをインストールする。
-
-1. PowerShellを開き、このフォルダへ移動する。
-2. `pyw` または `py -3` が使える場合（検出優先順位の1または2）は、次を実行する。
+Windows / Python 3.13 / uv
 
 ```powershell
-py -3 -m pip install -r .\requirements.txt
+uv sync --locked
 ```
 
-3. `py` がなく、PATH上の `pythonw.exe` が選ばれる場合（検出優先順位の3）は、まず使用される場所を確認する。
+uv creates `.venv` using Python 3.13 (`.python-version`) and installs the versions
+recorded in `uv.lock`. If needed, uv downloads Python. Initial setup needs network access.
+On another Windows PC, copy the source, `pyproject.toml`, `uv.lock`, and `.python-version`,
+then run the command above. Recreate `.venv` on each PC; do not copy it.
+
+Use `uv add` to add dependencies and `uv lock --upgrade` to update the lockfile.
+Commit the project metadata and lockfile together. `requirements.txt` is a legacy list;
+normal setup uses `pyproject.toml` and `uv.lock`.
 
 ```powershell
-where.exe pythonw.exe
+uv run --locked python -c "import sys, pystray, PIL, pyvda, win32api; print(sys.executable)"
+uv run --locked python -m unittest discover -s tests
 ```
-
-表示された最初の `pythonw.exe` と同じフォルダにある `python.exe` を指定してインストールする。たとえば、表示結果が `C:\Python314\pythonw.exe` なら次のとおり。
-
-```powershell
-& "C:\Python314\python.exe" -m pip install -r .\requirements.txt
-```
-
-インストール後、同じPythonで4ライブラリを読み込めることを確認できる。
-
-```powershell
-py -3 -c "import pystray, PIL, pyvda, win32api; print('OK')"
-```
-
-PATH上のPythonを使う場合は、この確認コマンドでも `py -3` の代わりに対象の `python.exe` のフルパスを指定する。`pillow` のimport名は `PIL`、`pywin32` の確認に使うimport名は `win32api` である。
-
-依存ライブラリが選択先に入っていない場合、`start_remap.bat` はエラーを表示し、`logs/start_remap.log` に詳細を記録して終了する。
 
 ### 通常起動（コンソールあり・デバッグ用）
 
 管理者権限のターミナルで実行：
 
 ```powershell
-python main.py
+uv run --locked python main.py
 ```
 
 停止は `Ctrl + C`。
@@ -120,17 +109,11 @@ python main.py
 UACのプロンプトが表示されるので「はい」を選択する。  
 以降はタスクトレイに常駐し、バックグラウンドで動作し続ける。
 
-`start_remap.bat` はPythonの実行ファイルパスをハードコードせず、以下の順でその場のPC環境から自動解決する（別PCへ持って行っても変更不要）:
-
-1. `pyw`（公式Pythonインストーラが入れるランチャー。バージョン・インストール場所非依存）
-2. `py -3` でデフォルトのPythonの場所を特定し、同フォルダの `pythonw.exe`
-3. `PATH` 上に見つかった最初の `pythonw.exe`（フォールバック。複数環境がある場合は意図しないものが選ばれる可能性あり）
-
-いずれも見つからない場合は、ダブルクリックで見落とさないようエラーメッセージを表示して一時停止する。
-
-`pythonw.exe` はコンソールウィンドウを生成しないPython実行ファイルで、`python.exe` と同じフォルダに同梱されている。
-
-検出結果や依存確認、UACのキャンセルを含む起動失敗の詳細は `logs/start_remap.log` に追記される。アプリ本体の既存ログ `logs/key_remapper.log` とは分離されている。
+`start_remap.bat` starts `.venv\Scripts\pythonw.exe` with administrator privileges.
+If the virtual environment is missing or incomplete, run `uv sync --locked`.
+The launcher does not fall back to another installed Python.
+Launcher diagnostics are recorded in `logs/start_remap.log`;
+application logs are recorded in `logs/key_remapper.log`.
 
 ---
 
@@ -168,9 +151,3 @@ Ctrl + Shift + Esc → 詳細 → pythonw.exe → タスクの終了
 - リマップ対象キーのキーアップイベントはOSに渡さず破棄する設計になっている。
 - 中クリック単体および通常の左・右クリックは、そのままアプリケーションへ渡される。
 - 詳細な実行ログは `logs/key_remapper.log` に出力される。
-
-
-## exe化
-以下をbatにして起動
-@echo off
-powershell -Command "Start-Process '%~dp0dist\KeyRemapper.exe' -Verb RunAs"
