@@ -225,6 +225,12 @@ def hook_proc(nCode, wParam, lParam):
     if injected:
         return ctypes.windll.user32.CallNextHookEx(None, nCode, wParam, lParam)
 
+    # 電卓のフォーカス位置によらず閉じる。Escは操作中のアプリにも渡す。
+    if vk == VK_ESCAPE and is_down and calc_overlay.is_visible():
+        calc_overlay.hide_overlay()
+        key_logger.info("電卓: Escキーで非表示（グローバルフック）")
+        return ctypes.windll.user32.CallNextHookEx(None, nCode, wParam, lParam)
+
     # ── 修飾キーの追跡 ─────────────────────────────────────
     # Shift/Alt/Ctrl については、スリープ復帰後のUP取り逃がし対策として
     # GetAsyncKeyState で物理状態を補正する。
