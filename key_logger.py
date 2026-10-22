@@ -17,7 +17,7 @@ import os
 import sys
 
 # ── ここを切り替えるだけでログのON/OFFが変わる ──────────────
-ENABLE_LOG = True
+ENABLE_LOG = False
 # ────────────────────────────────────────────────────────────
 
 LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")

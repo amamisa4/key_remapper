@@ -152,4 +152,4 @@ Ctrl + Shift + Esc → 詳細 → pythonw.exe → タスクの終了
 - `Win + C` および `Win + Y` はブラウザを起動するため、`subprocess` を使用している。
 - リマップ対象キーのキーアップイベントはOSに渡さず破棄する設計になっている。
 - 中クリック単体および通常の左・右クリックは、そのままアプリケーションへ渡される。
-- 詳細な実行ログは `logs/key_remapper.log` に出力される。
+- 通常の実行ログは無効（`key_logger.py` の `ENABLE_LOG = False`）。必要なときだけ `True` に変更する。例外の診断ログは無効時も `logs/key_remapper.log` に追記する。
