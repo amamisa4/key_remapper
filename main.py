@@ -104,6 +104,9 @@ class MSLLHOOKSTRUCT(ctypes.Structure):
 # ── SendInput ヘルパー ─────────────────────────────────────
 INPUT_KEYBOARD  = 1
 KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_EXTENDEDKEY = 0x0001
+# 拡張キー（矢印・Home/End・PageUp/Down・Insert/Delete）
+EXTENDED_VKS = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E})
 
 class KEYBDINPUT(ctypes.Structure):
     _fields_ = [
@@ -130,7 +133,13 @@ def send_keys(*keys):
     for i, (vk, keyup) in enumerate(keys):
         inputs[i].type = INPUT_KEYBOARD
         inputs[i]._u.ki.wVk   = vk
-        inputs[i]._u.ki.dwFlags = KEYEVENTF_KEYUP if keyup else 0
+        flags = KEYEVENTF_KEYUP if keyup else 0
+        # 矢印キーなどは拡張キーとして送る。付けないとテンキーの矢印（NumLock依存）
+        # として扱われ、Shift 押下中に Windows が偽の Shift UP/DOWN を挟み、
+        # Win+Shift+矢印 が Win+矢印 になってしまう。
+        if vk in EXTENDED_VKS:
+            flags |= KEYEVENTF_EXTENDEDKEY
+        inputs[i]._u.ki.dwFlags = flags
     ctypes.windll.user32.SendInput(len(keys), inputs, ctypes.sizeof(INPUT))
 
 
@@ -351,6 +360,18 @@ def hook_proc(nCode, wParam, lParam):
             (VK_LWIN,  True),
         )
         return 1
+
+    # Win + Shift + Z/X → Win + Shift + Left/Right（ウィンドウを左右のモニターへ移動）
+    # Win と Shift は物理的に押されたままなので、矢印キーだけを送る。
+    # Z/X の押下は握りつぶすので、Win を離したときにスタートメニューが開かないよう、
+    # 矢印キーの注入で「他のキーが押された」状態にする。
+    if win_pressed and shift_pressed and not alt_pressed and vk in (VK_Z, VK_X):
+        if is_down:
+            hooked_vk = vk
+            arrow = VK_LEFT if vk == VK_Z else VK_RIGHT
+            send_keys((arrow, False), (arrow, True))
+            key_logger.info(f"Win+Shift+{'Z' if vk == VK_Z else 'X'} -> Win+Shift+{'Left' if vk == VK_Z else 'Right'}")
+        return 1  # 押下・解放とも握りつぶす（Zキー・Xキーを下のアプリへ渡さない）
 
     # Alt + Shift + Z → アクティブウィンドウを左の仮想デスクトップに移動して切り替え
     if alt_pressed and shift_pressed and vk == VK_Z and is_down:

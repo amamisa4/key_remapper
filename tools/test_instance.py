@@ -70,7 +70,7 @@ def start() -> int:
         print("ERROR: .venv not found. Run `uv sync --locked` first.")
         return 1
 
-    env = dict(os.environ, KEY_REMAPPER_TEST_MODE="1", PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, KEY_REMAPPER_TEST_MODE="1", PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
     with open(STDOUT_LOG, "wb") as out:
         proc = subprocess.Popen([PYTHON, os.path.join(PROJECT_DIR, "main.py")],
                                 cwd=PROJECT_DIR, env=env, stdout=out, stderr=subprocess.STDOUT)

@@ -45,6 +45,7 @@ Claude が SendInput でキーを送り、「main.py が受け取ったか」「
   - 実キーボード固有の挙動。Copilot キーは実機では Win+Shift+0x86 の順で届く。`"win+shift+copilot"` で近い順序は再現できるが、実機と同じとは限らない
   - スリープ復帰・ロック解除後の修飾キー残留
   - ゲームや管理者権限のアプリなど、他アプリ側の受け取り方
+- 矢印キーなどを SendInput で送るときは、拡張キーのフラグ（`KEYEVENTF_EXTENDEDKEY`）が必須。付けないと、Shift 押下中に Windows が偽の Shift UP/DOWN を挟み、Win+Shift+矢印 が Win+矢印 になる。`send_keys.py` の出力に `src=hardware` の Shift UP が混ざっていたら、これを疑う。
 - 注入キーの経路で直ったことと、実キーで直ったことは別。最後の確認だけは、必要ならユーザーに実キーで1回押してもらう。何を押してほしいかを具体的に伝える。
 - ログ・print に絵文字を使わない。bat に日本語を書かない。変更したら README.md を実装に合わせる。
 
