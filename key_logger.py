@@ -20,6 +20,11 @@ import sys
 ENABLE_LOG = False
 # ────────────────────────────────────────────────────────────
 
+# 自動テストモード（環境変数 KEY_REMAPPER_TEST_MODE=1）のときは、
+# ソースを書き換えずにログを有効にする。
+if os.environ.get("KEY_REMAPPER_TEST_MODE") == "1":
+    ENABLE_LOG = True
+
 LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
 os.makedirs(LOG_DIR, exist_ok=True)
 LOG_FILE = os.path.join(LOG_DIR, "key_remapper.log")

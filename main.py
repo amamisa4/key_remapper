@@ -23,6 +23,7 @@ import window_resize   # ウィンドウサイズ変更モジュール
 import calc_overlay    # Alt+Space の電卓オーバーレイモジュール
 import virtual_desktop  # 仮想デスクトップ切り替え・ウィンドウ移動モジュール
 import key_logger      # ログユーティリティ（key_logger.py の ENABLE_LOG で ON/OFF）
+import test_mode       # 自動テスト用モード（環境変数 KEY_REMAPPER_TEST_MODE=1 のときだけ有効）
 from mouse_gestures import MouseGestureState
 
 # ── フック識別子（Hook IDs） ──────────────────────────────────
@@ -222,7 +223,16 @@ def hook_proc(nCode, wParam, lParam):
     is_down = wParam in (WM_KEYDOWN, WM_SYSKEYDOWN)
     is_up   = wParam in (WM_KEYUP,   WM_SYSKEYUP)
 
-    if injected:
+    if key_logger.ENABLE_LOG:
+        key_logger.debug(
+            f"KEY vk=0x{vk:02X} {'down' if is_down else 'up' if is_up else 'other'} "
+            f"injected={injected} extra=0x{kb.dwExtraInfo:X} "
+            f"mods(win={win_pressed},shift={shift_pressed},alt={alt_pressed},ctrl={ctrl_pressed})"
+        )
+
+    # 自分が送ったキーは再処理しない。ただしテストモードでは、
+    # tools/send_keys.py が目印付きで送ったキーを実キー入力として扱う。
+    if injected and not test_mode.is_test_input(kb.dwExtraInfo):
         return ctypes.windll.user32.CallNextHookEx(None, nCode, wParam, lParam)
 
     # 電卓のフォーカス位置によらず閉じる。Escは操作中のアプリにも渡す。
@@ -637,7 +647,8 @@ def main():
     except (AttributeError, OSError):
         ctypes.windll.user32.SetProcessDPIAware()
 
-    if not ctypes.windll.shell32.IsUserAnAdmin():
+    # テストモードは、UACなしで修正ループを回すため管理者権限を要求しない
+    if not test_mode.is_test_mode() and not ctypes.windll.shell32.IsUserAnAdmin():
         print("[ERROR] 管理者権限で実行してください。")
         sys.exit(1)
 

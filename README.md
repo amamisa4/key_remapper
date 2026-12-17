@@ -15,6 +15,12 @@ key_remapper/
 ├── virtual_desktop.py  # 仮想デスクトップ操作モジュール
 ├── window_resize.py    # ウィンドウリサイズモジュール
 ├── calc_overlay.py     # 電卓オーバーレイモジュール
+├── test_mode.py        # 自動テスト用モードの判定（KEY_REMAPPER_TEST_MODE=1）
+├── tools/
+│   ├── send_keys.py        # テスト用にキーを送り、流れたキーを観測する
+│   ├── test_instance.py    # テストモードの main.py を起動・停止する
+│   └── key_detector.py     # 押したキーの vk / scan code を表示する
+├── .claude/skills/key-shortcut-test/  # ショートカット修正ループ用の Claude スキル
 ├── logs/               # 詳細な実行ログ
 ├── start_remap.ps1     # Python検出・依存確認・管理者起動
 └── start_remap.bat     # ダブルクリック起動用
@@ -143,6 +149,24 @@ Ctrl + Shift + Esc → 詳細 → pythonw.exe → タスクの終了
 7. 「OK」で保存
 
 これにより、次回ログオン以降はUACプロンプトなしで自動起動する。
+
+---
+
+## 自動テスト（ショートカットの発火確認）
+
+人がキーを押さなくても、ショートカットの発火を確認して修正ループを回せる。
+通常運用の key_remapper を止めてから実行する（二重フックを防ぐため、動いていると起動しない）。
+
+```powershell
+.venv\Scripts\python.exe tools\test_instance.py start
+.venv\Scripts\python.exe tools\send_keys.py "alt+shift+d"
+.venv\Scripts\python.exe tools\test_instance.py stop
+```
+
+- `KEY_REMAPPER_TEST_MODE=1` で起動した main.py（テストモード）だけが、`send_keys.py` が目印（`dwExtraInfo`）を付けて送ったキーを実キー入力として処理する。通常起動では従来どおり注入キーを無視する。
+- テストモードは管理者権限を要求せず、ログ（`logs/key_remapper.log`）を有効にする。
+- `send_keys.py` は流れたキーを `src=test`（送信）、`src=remapper`（main.py の変換出力）、`src=hardware`（実キーボード）で表示する。
+- 管理者権限でだけ起きる不具合や実機キーボード固有の挙動は確認できない。Claude 向けの手順と注意は `.claude/skills/key-shortcut-test/SKILL.md` にある。
 
 ---
 
