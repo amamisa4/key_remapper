@@ -115,6 +115,12 @@ class MainTests(unittest.TestCase):
         self.mutex.acquire.return_value = None
         self.assertEqual(app.EXIT_ALREADY_RUNNING, app.main())
 
+    def test_refused_start_does_not_truncate_the_log(self):
+        self.test_mode.is_test_mode.return_value = True
+        self.mutex.acquire.return_value = None
+        app.main()
+        self.logger.configure.assert_called_once_with(detail=False)
+
     def test_runs_and_releases_mutex(self):
         self.assertEqual(0, app.main())
         self.application.return_value.run.assert_called_once()

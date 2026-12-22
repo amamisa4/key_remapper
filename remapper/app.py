@@ -95,18 +95,23 @@ def _report(message: str) -> None:
     logger.warning(message)
 
 
+def _refuse(message: str, code: int) -> int:
+    # 追記モードのままにして、動作中のインスタンスのログを消さない
+    logger.configure(detail=False)
+    _report(message)
+    return code
+
+
 def main() -> int:
-    logger.configure(detail=logger.ENABLE_DETAIL_LOG or test_mode.is_test_mode())
     _prepare_process()
     # テストモードは UAC なしで繰り返せるよう、管理者権限を要求しない
     if not test_mode.is_test_mode() and not winapi.shell32.IsUserAnAdmin():
-        _report("[ERROR] 管理者権限で実行してください。")
-        return EXIT_NOT_ADMIN
+        return _refuse("[ERROR] 管理者権限で実行してください。", EXIT_NOT_ADMIN)
     mutex = single_instance.acquire()
     if mutex is None:
-        _report("[ERROR] key_remapper はすでに起動しています。")
-        return EXIT_ALREADY_RUNNING
+        return _refuse("[ERROR] key_remapper はすでに起動しています。", EXIT_ALREADY_RUNNING)
     try:
+        logger.configure(detail=logger.ENABLE_DETAIL_LOG or test_mode.is_test_mode())
         Application().run()
     except Exception:
         logger.exception("異常終了しました")

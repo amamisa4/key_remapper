@@ -80,6 +80,12 @@ class SwitcherTests(unittest.TestCase):
         switcher.switch_to(self.desktop)
         self.process.AttachThreadInput.assert_not_called()
 
+    def test_target_on_the_same_thread_is_set_foreground(self):
+        self.process.GetWindowThreadProcessId.side_effect = lambda hwnd: (1, 0)
+        switcher.switch_to(self.desktop)
+        self.gui.SetForegroundWindow.assert_called_once_with(2)
+        self.gui.BringWindowToTop.assert_called_once_with(2)
+
     def test_no_shell_and_empty_desktop(self):
         self.gui.FindWindow.side_effect = lambda name, _: 0
         self.desktop.apps_by_z_order.return_value = []

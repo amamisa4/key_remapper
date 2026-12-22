@@ -3,7 +3,7 @@
 EDIT コントロールはテーマ描画が背景色を上書きするため、文字とキャレットは自前で扱う。
 """
 
-from remapper import gdi, keys, send_input, winapi
+from remapper import gdi, keys, winapi
 from remapper.calc import clipboard
 from remapper.calc.document import Document
 from remapper.calc.view import CARET_HEIGHT, CARET_WIDTH, HEIGHT, WIDTH, View
@@ -101,7 +101,8 @@ class CalcOverlay:
 
     def on_key(self, vk: int) -> None:
         document = self.document
-        if send_input.is_down(keys.VK_CONTROL):
+        # 処理中のメッセージの時点の状態を使う（自動貼り付けは Ctrl をすぐ離す）
+        if user32.GetKeyState(keys.VK_CONTROL) & 0x8000:
             shortcut = {keys.VK_C: self.copy_result, keys.VK_V: self.paste}.get(vk)
             if shortcut:
                 shortcut()

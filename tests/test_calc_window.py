@@ -60,13 +60,25 @@ class ViewTests(unittest.TestCase):
         user32.SetCaretPos.assert_called_once()
 
 
+class HandleTypeTests(unittest.TestCase):
+    """64bit では DC ハンドルが 32bit を超えることがある。本物の gdi32 に渡して確かめる。"""
+
+    def test_caret_accepts_a_large_device_context(self):
+        screen = view.View()
+        with mock.patch.object(view.user32, "GetDC", return_value=0xFFFFFFFF9A010ABC), \
+                mock.patch.object(view.user32, "ReleaseDC"), \
+                mock.patch.object(view.user32, "SetCaretPos") as set_caret:
+            screen.place_caret(1, "1+")
+        set_caret.assert_called_once()
+
+
 class OverlayTests(unittest.TestCase):
     def setUp(self):
         self.user32 = patch(self, overlay, "user32")
         self.kernel32 = patch(self, overlay, "kernel32")
         self.clipboard = patch(self, overlay, "clipboard")
         self.view = patch(self, overlay, "View").return_value
-        self.is_down = patch(self, overlay.send_input, "is_down", return_value=False)
+        self.user32.GetKeyState.return_value = 0
         self.create = patch(self, overlay, "create_window", return_value=50)
         patch(self, overlay, "register_window_class")
         patch(self, overlay.gdi, "round_window_corners")
@@ -121,7 +133,8 @@ class OverlayTests(unittest.TestCase):
 
     def test_copy_and_paste_shortcuts(self):
         self.calc.show()
-        self.is_down.return_value = True
+        # 非同期の状態ではなく、メッセージ時点の状態 (GetKeyState) を見る
+        self.user32.GetKeyState.return_value = -32768
         self.send(winapi.WM_KEYDOWN, k.VK_C)
         self.clipboard.write_text.assert_not_called()
         self.clipboard.read_text.return_value = "4"

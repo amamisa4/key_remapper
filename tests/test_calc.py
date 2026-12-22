@@ -1,5 +1,5 @@
 import unittest
-from decimal import Decimal
+from fractions import Fraction
 
 from remapper.calc import evaluator
 from remapper.calc.document import Document
@@ -13,6 +13,16 @@ class EvaluatorTests(unittest.TestCase):
         cases = {"0.1+0.2": "0.3", "1.1*3": "3.3", "007+1": "8", "10.005*1": "10.005",
                  "(2+5)*3/6-0": "3.5", "-(+2)": "-2", "-0": "0", "50*2": "100",
                  "9007199254740993/1": "9007199254740993", "1/10000000": "0.0000001"}
+        for expression, expected in cases.items():
+            with self.subTest(expression=expression):
+                self.assertEqual(expected, self.calculate(expression))
+
+    def test_no_rounding_residue_and_large_integers_stay_exact(self):
+        cases = {"1/3*3": "1", "100/3*3": "100", "1/3+1/3+1/3": "1", "1/7*7": "1",
+                 "100000000000000000000+1": "100000000000000000001",
+                 "99999999999*99999999999": "9999999999800000000001",
+                 "1/3": "0.33333333333333333333", "-7/3": "-2.33333333333333333333",
+                 "100000000000000000000001/2": "50000000000000000000000.5"}
         for expression, expected in cases.items():
             with self.subTest(expression=expression):
                 self.assertEqual(expected, self.calculate(expression))
@@ -32,7 +42,7 @@ class EvaluatorTests(unittest.TestCase):
                 self.assertEqual(expected, evaluator.normalize_number(text))
 
     def test_format_keeps_integers(self):
-        self.assertEqual("100", evaluator.format_number(Decimal("1E+2")))
+        self.assertEqual("100", evaluator.format_number(Fraction(100)))
 
 
 class DocumentTests(unittest.TestCase):

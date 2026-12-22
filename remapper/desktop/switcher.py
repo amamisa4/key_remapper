@@ -14,10 +14,12 @@ from pyvda import AppView
 
 from remapper import logger
 
-_IS_WINDOWS_11 = sys.getwindowsversion().build >= 22000
-_SHELL_CLASS = ("ApplicationManager_ImmersiveShellWindow" if _IS_WINDOWS_11
-                else "ApplicationManager_DesktopShellWindow")
-_TASK_VIEW_CLASS = "XamlExplorerHostIslandWindow" if _IS_WINDOWS_11 else "Windows.UI.Core.CoreWindow"
+# キーは Windows 11 かどうか。値は (シェル, タスクビュー) のウィンドウクラス名
+_CLASS_NAMES = {
+    True: ("ApplicationManager_ImmersiveShellWindow", "XamlExplorerHostIslandWindow"),
+    False: ("ApplicationManager_DesktopShellWindow", "Windows.UI.Core.CoreWindow"),
+}
+_SHELL_CLASS, _TASK_VIEW_CLASS = _CLASS_NAMES[sys.getwindowsversion().build >= 22000]
 _TASKBAR_CLASS = "Shell_TrayWnd"
 
 
@@ -66,11 +68,14 @@ def _is_pinned(hwnd: int) -> bool:
         return False
 
 
+def _thread_of(hwnd: int) -> int:
+    return win32process.GetWindowThreadProcessId(hwnd)[0]
+
+
 @contextmanager
 def _attached_input(first: int, second: int):
     """2つのウィンドウの入力キューを一時的に結合する。"""
-    first_thread = win32process.GetWindowThreadProcessId(first)[0]
-    second_thread = win32process.GetWindowThreadProcessId(second)[0]
+    first_thread, second_thread = _thread_of(first), _thread_of(second)
     if first_thread == second_thread:
         yield
         return
@@ -88,6 +93,10 @@ def _send_activate(hwnd: int, state: int) -> None:
 def _focus(target: int) -> None:
     foreground = win32gui.GetForegroundWindow()
     if not foreground or foreground == target:
+        return
+    if _thread_of(target) == _thread_of(foreground):
+        win32gui.SetForegroundWindow(target)
+        win32gui.BringWindowToTop(target)
         return
     with _attached_input(target, foreground):
         _send_activate(foreground, win32con.WA_INACTIVE)

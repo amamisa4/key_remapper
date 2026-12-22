@@ -1,12 +1,13 @@
-"""四則演算の評価と数値の表記。eval は使わず、Decimal で計算する。"""
+"""四則演算の評価と数値の表記。eval は使わず、分数のまま誤差なく計算する。"""
 
 import ast
 import operator
 import re
 from decimal import Context, Decimal, localcontext
+from fractions import Fraction
 
 MAX_LENGTH = 1000  # 式と貼り付ける数値の上限。超えると画面が固まる
-_PRECISION = 20
+_DIGITS = 20  # 割り切れない結果を丸める桁数（整数部は丸めない）
 _BINARY = {ast.Add: operator.add, ast.Sub: operator.sub,
            ast.Mult: operator.mul, ast.Div: operator.truediv}
 _UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
@@ -17,17 +18,16 @@ _NUMBER = re.compile(
 )
 
 
-def evaluate(expression: str) -> Decimal:
+def evaluate(expression: str) -> Fraction:
     """四則演算、括弧、単項の + - だけを計算する。それ以外は例外。"""
     source = _LEADING_ZEROS.sub("", expression.strip())
     tree = ast.parse(source, mode="eval")
-    with localcontext(Context(prec=_PRECISION)):
-        return _evaluate_node(tree.body, source) + 0  # +0 で丸めと -0 の解消
+    return _evaluate_node(tree.body, source)
 
 
-def _evaluate_node(node, source: str) -> Decimal:
+def _evaluate_node(node, source: str) -> Fraction:
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-        return Decimal(ast.get_source_segment(source, node))
+        return Fraction(ast.get_source_segment(source, node))
     if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
         return _BINARY[type(node.op)](_evaluate_node(node.left, source),
                                       _evaluate_node(node.right, source))
@@ -36,9 +36,14 @@ def _evaluate_node(node, source: str) -> Decimal:
     raise ValueError("unsupported expression")
 
 
-def format_number(value: Decimal) -> str:
+def format_number(value: Fraction) -> str:
     """指数表記を使わず、末尾の 0 を省いた文字列にする。"""
-    text = format(value, "f")
+    if value.denominator == 1:
+        return str(value.numerator)
+    integer_part = abs(value.numerator) // value.denominator
+    precision = _DIGITS + (len(str(integer_part)) if integer_part else 0)
+    with localcontext(Context(prec=precision)):
+        text = format(Decimal(value.numerator) / Decimal(value.denominator), "f")
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 

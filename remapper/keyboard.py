@@ -23,7 +23,7 @@ class KeyboardRemapper:
 
     def reset(self) -> None:
         """解放を取り逃がした可能性があるときに、OS の状態から作り直す。"""
-        self.held = {vk for vk in k.MODIFIER_KEYS if send_input.is_down(vk)}
+        self.held = {vk for vk in k.SIDED_MODIFIER_KEYS if send_input.is_down(vk)}
         self._swallowed.clear()
         self._masked.clear()
         self._copilot_down = False
@@ -61,7 +61,7 @@ class KeyboardRemapper:
         elif not self._copilot_down:
             # このキーは Win+Shift+0x86 の順で届くので、先の2つを打ち消す
             self._copilot_down = True
-            self._masked = self.held & (k.WIN_KEYS | k.SHIFT_KEYS)
+            self._masked = self.held & k.COPILOT_CHORD_KEYS
             self.held = (self.held - self._masked) | {k.VK_LMENU}
             send_input.send([(vk, True) for vk in sorted(self._masked)] + [(k.VK_LMENU, False)])
         return True

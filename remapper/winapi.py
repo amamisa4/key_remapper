@@ -85,6 +85,23 @@ _declare(kernel32.GlobalLock, wt.LPVOID, wt.HGLOBAL)
 _declare(kernel32.GlobalUnlock, wt.BOOL, wt.HGLOBAL)
 _declare(kernel32.GlobalFree, wt.HGLOBAL, wt.HGLOBAL)
 
+# DC と GDI オブジェクトのハンドルは、受け渡しする関数すべてで型をそろえる
+_declare(user32.ReleaseDC, ctypes.c_int, wt.HWND, wt.HDC)
+_declare(user32.BeginPaint, wt.HDC, wt.HWND, ctypes.POINTER(PAINTSTRUCT))
+_declare(user32.DrawTextW, ctypes.c_int, wt.HDC, wt.LPCWSTR, ctypes.c_int,
+         ctypes.POINTER(wt.RECT), wt.UINT)
+_declare(gdi32.SelectObject, wt.HGDIOBJ, wt.HDC, wt.HGDIOBJ)
+_declare(gdi32.RoundRect, wt.BOOL, wt.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+         ctypes.c_int, ctypes.c_int, ctypes.c_int)
+_declare(gdi32.SetBkMode, ctypes.c_int, wt.HDC, ctypes.c_int)
+_declare(gdi32.SetTextColor, wt.DWORD, wt.HDC, wt.DWORD)
+_declare(gdi32.GetTextExtentPoint32W, wt.BOOL, wt.HDC, wt.LPCWSTR, ctypes.c_int,
+         ctypes.POINTER(wt.SIZE))
+_declare(gdi32.CreateSolidBrush, wt.HGDIOBJ, wt.DWORD)
+_declare(gdi32.CreatePen, wt.HGDIOBJ, ctypes.c_int, ctypes.c_int, wt.DWORD)
+_declare(gdi32.CreateFontW, wt.HGDIOBJ, *[ctypes.c_int] * 5, *[wt.DWORD] * 8, wt.LPCWSTR)
+_declare(gdi32.GetStockObject, wt.HGDIOBJ, ctypes.c_int)
+
 _window_procs: dict[str, object] = {}
 
 

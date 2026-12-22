@@ -174,6 +174,19 @@ class ModifierStateTests(unittest.TestCase):
         self.assertEqual({k.VK_LMENU}, self.fake.remapper.held)
         self.assertFalse(self.fake.release(k.VK_Q))
 
+    def test_reset_keeps_only_sided_keys(self):
+        for side, generic, vk in ((k.VK_RCONTROL, k.VK_CONTROL, k.VK_SPACE),
+                                  (k.VK_RMENU, k.VK_MENU, k.VK_C)):
+            with self.subTest(side=side):
+                self.fake.down.update({side, generic})  # OS は総称コードも押下と答える
+                self.fake.remapper.reset()
+                self.fake.down.discard(generic)
+                self.assertEqual({side}, self.fake.remapper.held)
+                self.fake.press(vk)
+                self.fake.release(vk)
+                self.fake.release(side)
+                self.assertEqual(set(), self.fake.down)
+
     def test_escape_notifies_and_passes(self):
         self.assertFalse(self.fake.press(k.VK_ESCAPE))
         self.assertEqual(1, self.fake.escapes)
@@ -205,6 +218,16 @@ class CopilotTests(unittest.TestCase):
                 self.fake.press(k.VK_LWIN)
                 self.fake.press(k.VK_LSHIFT)
                 self.fake.press(k.VK_COPILOT)
+
+    def test_right_shift_held_before_copilot_stays_down(self):
+        fake = FakeKeyboard(self)
+        fake.press(k.VK_RSHIFT)
+        fake.press(k.VK_LWIN)
+        fake.press(k.VK_LSHIFT)
+        fake.press(k.VK_COPILOT)
+        self.assertIn(k.VK_RSHIFT, fake.down)
+        self.assertTrue(fake.press(k.VK_Z))
+        self.assertEqual((-1,), fake.posted[0].args)
 
     def test_real_press_after_masking_is_released_normally(self):
         self.fake.press(k.VK_LWIN)
