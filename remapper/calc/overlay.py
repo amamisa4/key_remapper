@@ -22,6 +22,7 @@ class CalcOverlay:
         self.status = ""
         self.hwnd = None
         self._view = None
+        self._taking_focus = False
 
     def _ensure_window(self) -> None:
         if self.hwnd:
@@ -46,7 +47,12 @@ class CalcOverlay:
         self._move_to_active_monitor()
         self.document.clear()
         self._set_status("")
-        self._take_focus()
+        # 前面を取る途中で一瞬非アクティブになるので、その間は閉じない
+        self._taking_focus = True
+        try:
+            self._take_focus()
+        finally:
+            self._taking_focus = False
 
     def hide(self) -> None:
         if self.hwnd:
@@ -147,7 +153,7 @@ class CalcOverlay:
         if self.hwnd is None:
             return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
         if msg == winapi.WM_ACTIVATE:
-            if wparam & 0xFFFF == WA_INACTIVE:
+            if wparam & 0xFFFF == WA_INACTIVE and not self._taking_focus:
                 user32.ShowWindow(hwnd, SW_HIDE)
         elif msg == winapi.WM_SETFOCUS:
             user32.CreateCaret(hwnd, None, CARET_WIDTH, CARET_HEIGHT)

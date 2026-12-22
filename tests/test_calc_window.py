@@ -105,6 +105,16 @@ class OverlayTests(unittest.TestCase):
         self.create.assert_called_once()
         self.assertEqual(2, self.user32.AttachThreadInput.call_count)
 
+    def test_deactivation_while_taking_focus_keeps_window_open(self):
+        def deactivate(hwnd):
+            self.send(winapi.WM_ACTIVATE, overlay.WA_INACTIVE)
+
+        self.user32.BringWindowToTop.side_effect = deactivate
+        self.calc.show()
+        self.assertNotIn(mock.call(50, overlay.SW_HIDE), self.user32.ShowWindow.call_args_list)
+        self.send(winapi.WM_ACTIVATE, overlay.WA_INACTIVE)
+        self.assertIn(mock.call(50, overlay.SW_HIDE), self.user32.ShowWindow.call_args_list)
+
     def test_toggle_hides_visible_window(self):
         self.calc.hide()
         self.user32.ShowWindow.assert_not_called()
