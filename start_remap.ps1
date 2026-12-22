@@ -34,7 +34,6 @@ function Select-PythonRuntime {
         (Test-Path -LiteralPath $pythonwPath -PathType Leaf)) {
         return [pscustomobject]@{
             LaunchPath = $pythonwPath
-            LaunchArguments = @()
             ConsolePath = $pythonPath
             Source = "project .venv"
         }
@@ -47,11 +46,6 @@ function Test-RequiredPackages {
         [Parameter(Mandatory)]
         [pscustomobject]$Runtime
     )
-
-    if ($null -eq $Runtime.ConsolePath) {
-        Write-LauncherLog "Dependency check skipped because the matching python.exe could not be resolved."
-        return $true
-    }
 
     $checkCode = "import pystray, PIL, pyvda, win32api"
     try {
@@ -112,9 +106,8 @@ if (-not (Test-RequiredPackages $runtime)) {
 
 try {
     $quotedMainScript = '"' + $mainScript + '"'
-    $launchArguments = @($runtime.LaunchArguments) + @($quotedMainScript)
     Start-Process -FilePath $runtime.LaunchPath `
-        -ArgumentList $launchArguments `
+        -ArgumentList $quotedMainScript `
         -WorkingDirectory $projectDirectory `
         -Verb RunAs `
         -ErrorAction Stop | Out-Null

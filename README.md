@@ -11,47 +11,60 @@ Windowsのキーボードショートカットをリマップするスクリプ�
 
 ```
 key_remapper/
-├── main.py             # メインスクリプト
-├── virtual_desktop.py  # 仮想デスクトップ操作モジュール
-├── window_resize.py    # ウィンドウリサイズモジュール
-├── calc_overlay.py     # 電卓オーバーレイモジュール
-├── test_mode.py        # 自動テスト用モードの判定（KEY_REMAPPER_TEST_MODE=1）
+├── main.py                  # 入口（remapper.app.main を呼ぶだけ）
+├── remapper/
+│   ├── app.py               # 起動処理と部品の組み立て
+│   ├── keymap.py            # ショートカットの定義表
+│   ├── keyboard.py          # 修飾キーの状態管理と Copilot キー
+│   ├── mouse.py             # 中クリック併用のマウス操作
+│   ├── hooks.py             # 低レベルフックと専用スレッド
+│   ├── dispatcher.py        # 時間のかかる処理をフックの外で実行するキュー
+│   ├── send_input.py        # キー送信とキー状態の取得
+│   ├── window_resize.py     # ウィンドウのリサイズ
+│   ├── desktop/             # 仮想デスクトップ（actions / switcher / notification）
+│   ├── calc/                # 電卓（evaluator / document / clipboard / view / overlay）
+│   ├── tray.py              # タスクトレイ
+│   ├── session_events.py    # スリープ復帰・ロック解除の通知
+│   ├── single_instance.py   # 二重起動の防止
+│   ├── logger.py            # ログ
+│   ├── test_mode.py         # 自動テスト用モードの判定
+│   ├── keys.py              # 仮想キーコード
+│   └── winapi.py, gdi.py    # 共有する Win32 の定義と描画部品
+├── tests/                   # 単体テスト
 ├── tools/
-│   ├── send_keys.py        # テスト用にキーを送り、流れたキーを観測する
-│   ├── test_instance.py    # テストモードの main.py を起動・停止する
-│   └── key_detector.py     # 押したキーの vk / scan code を表示する
+│   ├── send_keys.py         # テスト用にキーを送り、流れたキーを観測する
+│   ├── test_instance.py     # テストモードの main.py を起動・停止する
+│   └── key_detector.py      # 押したキーの vk / scan code を表示する
 ├── .claude/skills/key-shortcut-test/  # ショートカット修正ループ用の Claude スキル
-├── logs/               # 詳細な実行ログ
-├── start_remap.ps1     # Python検出・依存確認・管理者起動
-└── start_remap.bat     # ダブルクリック起動用
+├── logs/                    # ログ
+├── start_remap.ps1          # 依存確認と管理者起動
+└── start_remap.bat          # ダブルクリック起動用
 ```
 
 ---
 
 ## キーマッピング一覧
 
-| 入力 | 出力 | 用途 |
-|------|------|------|
-| Win + Q | Win + Left | ウィンドウを左にスナップ |
-| Win + W | Win + Right | ウィンドウを右にスナップ |
-| Win + Shift + Z | Win + Shift + Left | ウィンドウを左モニターへ移動 |
-| Win + Shift + X | Win + Shift + Right | ウィンドウを右モニターへ移動 |
-| Alt + A | ← | 左矢印 |
-| Alt + S | → | 右矢印 |
-| Alt + Q | - | 仮想デスクトップを左へ切り替え |
-| Alt + W | - | 仮想デスクトップを右へ切り替え |
-| Alt + Shift + Z | - | ウィンドウを左の仮想デスクトップへ移動して切り替え |
-| Alt + Shift + X | - | ウィンドウを右の仮想デスクトップへ移動して切り替え |
-| Alt + Shift + D | - | ウィンドウのピン留め（全デスクトップ表示）を切り替え |
-| 中クリック + 左クリック | - | 仮想デスクトップを左へ切り替え |
-| 中クリック + 右クリック | - | 仮想デスクトップを右へ切り替え |
-| Alt + C | Ctrl + Win + V | クリップボード履歴を開く |
-| F1 | Win + H | 音声入力 |
-| Win + Esc | Media Play/Pause | 再生・一時停止 |
-| Ctrl + Space | Enter | Enterキー |
-| Alt + Space | 電卓オーバーレイ | 四則演算、結果のコピー、数値の貼り付け |
-| Win + C | ブラウザで ChatGPT を開く | https://chatgpt.com/ |
-| Win + Y | ブラウザで YouTube を開く | https://www.youtube.com/ |
+定義は `remapper/keymap.py` にある。起動時にもこの一覧がコンソールへ出る。
+
+| 入力 | 出力・動作 |
+|------|------|
+| Win + Q / Win + W | Win + Left / Right（ウィンドウを左右にスナップ） |
+| Win + 半角/全角 | Win + Up（最大化） |
+| Win + Shift + Z / X | Win + Shift + Left / Right（左右のモニターへ移動） |
+| Alt + Q / Alt + W | 仮想デスクトップを左 / 右へ切り替え |
+| Alt + Shift + Z / X | ウィンドウを左 / 右の仮想デスクトップへ移動して切り替え |
+| Alt + Shift + D | ウィンドウのピン留め（全デスクトップ表示）を切り替え |
+| 中クリック + 左 / 右クリック | 仮想デスクトップを左 / 右へ切り替え |
+| F1（修飾キーなし） | Win + H（音声入力） |
+| Alt + F1 / F2 / F3 | アクティブウィンドウを 横長 / 縦長（左寄せ） / 小 にリサイズ |
+| Alt + 1 / 2 | 音量を下げる / 上げる |
+| Alt + Space | 電卓オーバーレイ |
+| Alt + C | Ctrl + Win + V |
+| Ctrl + Space | Enter |
+| Win + Esc | メディアの再生・一時停止 |
+| Win + C | ブラウザで ChatGPT を開く |
+| Copilot キー | 左 Alt として扱う（上の Alt のショートカットも使える） |
 
 ### 電卓オーバーレイ
 
@@ -60,6 +73,7 @@ key_remapper/
 `Alt + Space` で電卓を表示し、四則演算の式を入力して `Enter` または `=` で計算する。
 結果表示中に演算子（`+ - * /`）を入力すると、元の数式を計算結果に置き換え、その末尾に演算子を付けて次の計算を始める。例えば `1+2 = 3` の後に `*`、`2`、`=` を入力すると `3*2 = 6` になる。
 結果表示中に `Backspace` を押すと、`=` と計算結果だけを消し、左側の数式とキャレット位置は保持する。もう一度押すと通常どおり数式を1文字削除する。エラー表示も同様に消せる。
+計算は10進数で行い（`0.1+0.2` は `0.3`）、有効桁数は20桁。式の長さは1000文字まで。
 入力できる文字は半角数字、`+ - * /`、小数点、括弧のみ。アルファベットは無視する。累乗・余り・切り捨て除算は使えない。
 計算結果は表示専用で、カーソル移動・削除は式だけが対象となる。式を編集すると古い結果は消える。指数表記の数値を貼り付けた場合は、通常の小数表記へ変換する。
 計算結果の表示後に `Ctrl + C` を押すと、`=` の右側にある結果だけをクリップボードへコピーし、計算式エリア右端に `Copied` と一時表示する。未計算時やエラー表示時はクリップボードを変更しない。
@@ -93,12 +107,12 @@ On another Windows PC, copy the source, `pyproject.toml`, `uv.lock`, and `.pytho
 then run the command above. Recreate `.venv` on each PC; do not copy it.
 
 Use `uv add` to add dependencies and `uv lock --upgrade` to update the lockfile.
-Commit the project metadata and lockfile together. `requirements.txt` is a legacy list;
-normal setup uses `pyproject.toml` and `uv.lock`.
+Commit the project metadata and lockfile together.
 
 ```powershell
 uv run --locked python -c "import sys, pystray, PIL, pyvda, win32api; print(sys.executable)"
-uv run --locked python -m unittest discover -s tests
+uv run --locked coverage run -m unittest discover -s tests -t .
+uv run --locked coverage report
 ```
 
 ### 通常起動（コンソールあり・デバッグ用）
@@ -127,11 +141,9 @@ application logs are recorded in `logs/key_remapper.log`.
 
 ## 停止方法
 
-タスクマネージャーを開き、`pythonw.exe` のプロセスを終了する。
+タスクトレイのアイコンを右クリックして「終了」を選ぶ。「一時停止」でリマップだけを止められる。
 
-```
-Ctrl + Shift + Esc → 詳細 → pythonw.exe → タスクの終了
-```
+二重起動はできない。すでに動いているときに起動すると、ログに記録して終了する。
 
 ---
 
@@ -164,7 +176,7 @@ Ctrl + Shift + Esc → 詳細 → pythonw.exe → タスクの終了
 ```
 
 - `KEY_REMAPPER_TEST_MODE=1` で起動した main.py（テストモード）だけが、`send_keys.py` が目印（`dwExtraInfo`）を付けて送ったキーを実キー入力として処理する。通常起動では従来どおり注入キーを無視する。
-- テストモードは管理者権限を要求せず、ログ（`logs/key_remapper.log`）を有効にする。
+- テストモードは管理者権限を要求せず、詳細ログ（`logs/key_remapper.log`）を有効にする。
 - `send_keys.py` は流れたキーを `src=test`（送信）、`src=remapper`（main.py の変換出力）、`src=hardware`（実キーボード）で表示する。
 - 管理者権限でだけ起きる不具合や実機キーボード固有の挙動は確認できない。Claude 向けの手順と注意は `.claude/skills/key-shortcut-test/SKILL.md` にある。
 
@@ -173,7 +185,6 @@ Ctrl + Shift + Esc → 詳細 → pythonw.exe → タスクの終了
 ## 注意事項
 
 - 本スクリプトはOSレベルで全キー入力を監視する。セキュリティソフトが警告を出す場合がある。
-- `Win + C` および `Win + Y` はブラウザを起動するため、`subprocess` を使用している。
-- リマップ対象キーのキーアップイベントはOSに渡さず破棄する設計になっている。
+- ショートカットとして処理したキーは、押下と解放の両方をアプリへ渡さない。
 - 中クリック単体および通常の左・右クリックは、そのままアプリケーションへ渡される。
-- 通常の実行ログは無効（`key_logger.py` の `ENABLE_LOG = False`）。必要なときだけ `True` に変更する。例外の診断ログは無効時も `logs/key_remapper.log` に追記する。
+- 通常は警告と例外だけを `logs/key_remapper.log` に記録する。全キーの詳細ログは `remapper/logger.py` の `ENABLE_DETAIL_LOG` を `True` にする。

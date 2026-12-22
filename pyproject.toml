@@ -9,3 +9,16 @@ dependencies = [
     "pyvda>=0.6.0",
     "pywin32>=312",
 ]
+
+[dependency-groups]
+dev = [
+    "coverage>=7.18.0",
+]
+
+[tool.coverage.run]
+source = ["."]
+omit = [".venv/*", "tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 100

@@ -6,3 +6,4 @@ main.pid
 
 .venv/
 logs/*.pid
+.coverage
