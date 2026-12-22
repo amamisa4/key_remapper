@@ -13,9 +13,24 @@ dependencies = [
 [dependency-groups]
 dev = [
     "coverage>=7.18.0",
+    "mypy>=2.5.0",
+    "ruff>=0.17.8",
 ]
 
+[tool.ruff]
+line-length = 110
+extend-exclude = [".claude/worktrees"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "PLE", "PLW"]
+
+[tool.mypy]
+files = ["main.py", "remapper", "tools"]
+platform = "win32"
+ignore_missing_imports = true
+
 [tool.coverage.run]
+branch = true
 source = ["."]
 omit = [".venv/*", "tests/*"]
 

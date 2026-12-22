@@ -41,7 +41,7 @@ def _is_alive(pid: int | None) -> bool:
     if not pid:
         return False
     result = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FI", "IMAGENAME eq python.exe",
-                             "/NH"], capture_output=True, text=True, errors="replace")
+                             "/NH"], capture_output=True, text=True, errors="replace", check=False)
     return str(pid) in result.stdout.split()
 
 
@@ -88,7 +88,7 @@ def start() -> int:
 def stop() -> int:
     pid = _read_pid()
     if _is_alive(pid):
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, check=False)
         print("stopped: pid", pid)
     else:
         print("not running")

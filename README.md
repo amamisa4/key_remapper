@@ -113,6 +113,8 @@ Commit the project metadata and lockfile together.
 uv run --locked python -c "import sys, pystray, PIL, pyvda, win32api; print(sys.executable)"
 uv run --locked coverage run -m unittest discover -s tests -t .
 uv run --locked coverage report
+uv run --locked ruff check .
+uv run --locked mypy
 ```
 
 ### 通常起動（コンソールあり・デバッグ用）

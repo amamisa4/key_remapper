@@ -61,9 +61,9 @@ class HookThread:
     def __init__(self, hooks: list[tuple[int, object]]):
         self._hooks = hooks  # (フック種別, HOOKPROC)
         self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread_id = None
+        self._thread_id = 0
         self._ready = threading.Event()
-        self._error = None
+        self._error = ""
 
     def start(self) -> None:
         self._thread.start()

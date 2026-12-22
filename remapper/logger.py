@@ -28,7 +28,8 @@ def configure(detail: bool, path: str = LOG_FILE) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
     # 詳細ログは起動ごとに作り直し、通常は過去の例外を残すため追記する
-    handlers = [logging.FileHandler(path, mode="w" if detail else "a", encoding="utf-8", delay=True)]
+    mode = "w" if detail else "a"
+    handlers: list[logging.Handler] = [logging.FileHandler(path, mode=mode, encoding="utf-8", delay=True)]
     if detail and sys.stdout is not None:  # pythonw.exe では stdout が無い
         handlers.append(logging.StreamHandler(sys.stdout))
     close()

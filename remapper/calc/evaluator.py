@@ -3,14 +3,15 @@
 import ast
 import operator
 import re
+from collections.abc import Callable
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 
 MAX_LENGTH = 1000  # 式と貼り付ける数値の上限。超えると画面が固まる
 _DIGITS = 20  # 割り切れない結果を丸める桁数（整数部は丸めない）
-_BINARY = {ast.Add: operator.add, ast.Sub: operator.sub,
+_BINARY: dict[type, Callable[[Fraction, Fraction], Fraction]] = {ast.Add: operator.add, ast.Sub: operator.sub,
            ast.Mult: operator.mul, ast.Div: operator.truediv}
-_UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+_UNARY: dict[type, Callable[[Fraction], Fraction]] = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 _LEADING_ZEROS = re.compile(r"(?<![\d.])0+(?=\d)")
 _NUMBER = re.compile(
     r"[+-]?(?:(?:[0-9]{1,3}(?:,[0-9]{3})+)|[0-9]+)(?:\.[0-9]*)?(?:[eE][+-]?[0-9]+)?"
@@ -27,7 +28,7 @@ def evaluate(expression: str) -> Fraction:
 
 def _evaluate_node(node, source: str) -> Fraction:
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-        return Fraction(ast.get_source_segment(source, node))
+        return Fraction(str(ast.get_source_segment(source, node)))
     if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
         return _BINARY[type(node.op)](_evaluate_node(node.left, source),
                                       _evaluate_node(node.right, source))
@@ -56,6 +57,7 @@ def normalize_number(text: str) -> str | None:
         value = Decimal(candidate.replace(",", ""))
     except ArithmeticError:  # 指数が大きすぎて表現できない
         return None
-    if abs(value.as_tuple().exponent) > MAX_LENGTH or abs(value.adjusted()) > MAX_LENGTH:
+    exponent = int(value.as_tuple().exponent)  # 有限の値なので常に整数
+    if abs(exponent) > MAX_LENGTH or abs(value.adjusted()) > MAX_LENGTH:
         return None
     return format(value, "f")

@@ -7,3 +7,4 @@ main.pid
 .venv/
 logs/*.pid
 .coverage
+.claude/worktrees/
